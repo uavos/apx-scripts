@@ -111,6 +111,7 @@ using m_geo_safety = Mandala<mandala::est::nav::geo::safe>;
 using m_ers1 = Mandala<mandala::ctr::env::ers::launch>;
 using m_ers2 = Mandala<mandala::est::env::usrb::b1>;
 using m_ers3 = Mandala<mandala::ctr::env::ers::rel>;
+using m_ers_block = Mandala<mandala::sns::env::ers::block>;
 
 using m_air = Mandala<mandala::est::env::usrb::b8>;
 
@@ -165,6 +166,8 @@ bool g_AttAndVSpeedLockout{false};
 bool g_onERS2Lockout{false};
 bool g_onERS3Lockout{false};
 
+bool g_ersBlocked{false};
+
 bool g_targetMode{false};
 
 int main()
@@ -207,6 +210,7 @@ int main()
     //ers
     m_ers2();
     m_ers3();
+    m_ers_block();
 
     m_pwr_eng();
     m_air();
@@ -371,6 +375,12 @@ bool checkGForceRelease()
 
 EXPORT void on_ers()
 {
+    const bool blocked = (uint32_t) m_ers_block::value() == mandala::ers_block_on;
+    if (blocked != g_ersBlocked) {
+        g_ersBlocked = blocked;
+        printf(blocked ? "VM:ERS auto blocked\n" : "VM:ERS auto enabled\n");
+    }
+
     if ((uint32_t) m_mode::value() == mandala::proc_mode_TAXI) {
         return;
     }
@@ -408,7 +418,7 @@ EXPORT void on_ers()
     }
 
     //minimum safe altitude for parachute release
-    if (g_checkAirLockout && !g_lowAltLockout && altitude < ERS2_ALT) {
+    if (!blocked && g_checkAirLockout && !g_lowAltLockout && altitude < ERS2_ALT) {
         g_lowAltLockout = true;
         WAIT_TIME = (ers1 || g_onERS) ? 0 : 2500;
         g_onERS = true;
@@ -419,8 +429,9 @@ EXPORT void on_ers()
     const bool m_air_val = (bool) m_air::value() || g_checkAirLockout;
     const bool is_rp = checkRollAndPitch();
     const bool is_vspd = checkVSpeed();
+    const bool is_takeoff = checkTakeOFFSafety();
 
-    const bool ers = (m_air_val && !g_AttAndVSpeedLockout && (is_rp || is_vspd)) || checkTakeOFFSafety();
+    const bool ers = !blocked && ((m_air_val && !g_AttAndVSpeedLockout && (is_rp || is_vspd)) || is_takeoff);
 
     if (ers) {
         g_AttAndVSpeedLockout = true;
@@ -697,7 +708,7 @@ EXPORT void on_fuel()
     }
 
     snd_fuel_buf[3] = calcCRC(snd_fuel_buf, 3);
-    send(port_fuel_id, snd_fuel_buf, 4, true);
+    send(port_fuel_id, snd_fuel_buf, 4, false);
 }
 
 EXPORT void on_fuel_serial(const uint8_t *data, size_t size)
