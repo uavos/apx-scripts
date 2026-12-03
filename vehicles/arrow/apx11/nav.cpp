@@ -100,8 +100,6 @@ using m_warn3 = Mandala<mandala::est::env::usrb::b7>;
 using m_fuel_mc = Mandala<mandala::ctr::env::sw::sw8>; //manual control
 
 //datalink
-using m_ltt = Mandala<mandala::est::env::sys::ltt>;
-using m_health = Mandala<mandala::est::env::sys::health>;
 using m_mode = Mandala<mandala::cmd::nav::proc::mode>;
 using m_stage = Mandala<mandala::cmd::nav::proc::stage>;
 using m_action = Mandala<mandala::cmd::nav::proc::action>;
@@ -200,8 +198,6 @@ int main()
     m_fuel_mc();
 
     //datalink
-    m_ltt();
-    m_health();
     m_mode();
     m_stage();
     m_action();
@@ -243,16 +239,6 @@ int main()
 
 EXPORT void on_main()
 {
-    //datalink
-    if ((uint32_t) m_ltt::value() < 10) {
-        m_health::publish((uint32_t) mandala::sys_health_normal);
-    }
-
-    if ((uint32_t) m_health::value() == mandala::sys_health_warning
-        && (uint32_t) m_mode::value() != mandala::proc_mode_TAXI) {
-        m_mode::publish((uint32_t) mandala::proc_mode_LANDING);
-    }
-
     //geofence
     if ((uint32_t) m_geo_safety::value() == mandala::geo_safe_critical
         && (uint32_t) m_mode::value() != (uint32_t) mandala::proc_mode_LANDING) {
