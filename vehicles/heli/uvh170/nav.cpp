@@ -1,5 +1,10 @@
 #include <apx.h>
 
+// engine cooling flaps
+static constexpr float COOL_TEMP_MIN{100.f}; // deg C, flap starts opening above this
+static constexpr float COOL_TEMP_MAX{140.f}; // deg C, flap fully open at and above this
+static constexpr float COOL_OPEN_MIN{0.2f};  // 20% flap opening below COOL_TEMP_MIN
+
 const port_id_t PORT_ID{11};
 const port_id_t PORT_ID_FUEL{12};
 
@@ -65,6 +70,12 @@ using m_warn = Mandala<mandala::est::env::usrc::c3>;
 // trim rudder
 using m_reg_yaw = Mandala<mandala::cmd::nav::reg::yaw>;
 using m_trim_rudder_l = Mandala<mandala::est::env::usrf::f9>;
+
+// engine cooling flaps
+using m_temp_piston_l = Mandala<mandala::est::env::usrw::w1>;
+using m_temp_piston_r = Mandala<mandala::est::env::usrw::w3>;
+using m_cool_flap_l = Mandala<mandala::ctr::env::tune::t1>; // 1 = closed, 0 = open
+using m_cool_flap_r = Mandala<mandala::ctr::env::tune::t2>; // 1 = closed, 0 = open
 
 const uint16_t TASK_MAIN_MS{100};      //msec
 const uint16_t TASK_START_ENG_MS{100}; //msec
@@ -253,13 +264,32 @@ int main()
     m_eng_hgl();
     m_eng_cut();
     m_inair();
+    m_temp_piston_l();
+    m_temp_piston_r();
 
     receive(PORT_ID, "on_serial");
     receive(PORT_ID_FUEL, "on_fuel_serial");
 }
 
+// returns flap control: 1 = closed, 0 = open
+float cool_flap_ctrl(float temp)
+{
+    float open = COOL_OPEN_MIN;
+    if (temp >= COOL_TEMP_MAX) {
+        open = 1.f;
+    } else if (temp > COOL_TEMP_MIN) {
+        open = COOL_OPEN_MIN
+               + (1.f - COOL_OPEN_MIN) * (temp - COOL_TEMP_MIN) / (COOL_TEMP_MAX - COOL_TEMP_MIN);
+    }
+    return 1.f - open;
+}
+
 EXPORT void on_main()
 {
+    // engine cooling flaps
+    m_cool_flap_l::publish(cool_flap_ctrl(m_temp_piston_l::value()));
+    m_cool_flap_r::publish(cool_flap_ctrl(m_temp_piston_r::value()));
+
     // rudder trim logic
     if (m_reg_yaw::value() >= 1) {
         m_trim_rudder_l::publish(-0.4f);
