@@ -3,7 +3,7 @@
 // engine cooling flaps
 static constexpr float COOL_TEMP_MIN{100.f}; // deg C, flap starts opening above this
 static constexpr float COOL_TEMP_MAX{140.f}; // deg C, flap fully open at and above this
-static constexpr float COOL_OPEN_MIN{0.1f};  // flap opening below COOL_TEMP_MIN (10%)
+static constexpr float COOL_OPEN_MIN{0.2f};  // 20% flap opening below COOL_TEMP_MIN
 
 const port_id_t PORT_ID{11};
 const port_id_t PORT_ID_FUEL{12};
