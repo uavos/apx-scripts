@@ -1,6 +1,7 @@
 #include <apx.h>
 
-constexpr const uint16_t TASK_MAIN_MS{200}; //msec
+constexpr const uint16_t TASK_MAIN_MS{100}; //msec
+constexpr const uint16_t TASK_SHOT_MS{10};  //msec
 
 constexpr const port_id_t PORT_ID_ESC{50};
 
@@ -18,46 +19,42 @@ ESC_VCP_Data esc_data;
 const uint8_t PACK_SIZE_ESC = 10;
 uint8_t esc_tbuf[PACK_SIZE_ESC] = {};
 
+uint32_t commands_sent{};
+uint32_t m_camShotOld{mandala::cam_shot_off};
+
 using m_eng_temp = Mandala<mandala::sns::env::eng::temp>;
 using m_eng_volt = Mandala<mandala::sns::env::eng::voltage>;
 using m_eng_carent = Mandala<mandala::sns::env::eng::current>; // sns.eng.current
 using m_eng_rpm = Mandala<mandala::sns::env::eng::rpm>;
+
 using m_launch = Mandala<mandala::ctr::env::ers::launch>; //launch
 using m_cmd_cut = Mandala<mandala::cmd::nav::eng::cut>;   //eng cut
+using m_cam_shot = Mandala<mandala::ctr::env::cam::shot>;
+using M_COMMANDS_SENT = Mandala<mandala::est::env::usrw::w1>;
 
-//datalink
-using m_ltt = Mandala<mandala::est::env::sys::ltt>;
-using m_health = Mandala<mandala::est::env::sys::health>;
-using m_mode = Mandala<mandala::cmd::nav::proc::mode>;
+uint32_t g_LastVspeedReleaseTime{0};
+
+bool g_checkAirLockout{false};
+bool g_onReleaseLockout{false};
 
 int main()
 {
     schedule_periodic(task("on_main"), TASK_MAIN_MS);
+    schedule_periodic(task("on_shot"), TASK_SHOT_MS);
 
     receive(PORT_ID_ESC, "esc_handler");
 
-    //datalink
-    m_ltt();
-    m_health();
-    m_mode();
-
     m_launch("on_launch"); // subscribe
+
+    m_cam_shot();
+    M_COMMANDS_SENT();
+    M_COMMANDS_SENT::publish((uint32_t) 0);
 
     return 0;
 }
 
 EXPORT void on_main()
 {
-    //datalink
-    if ((uint32_t) m_ltt::value() < 10) {
-        m_health::publish((uint32_t) mandala::sys_health_normal);
-    }
-
-    if ((uint32_t) m_health::value() == mandala::sys_health_warning
-        && (uint32_t) m_mode::value() != mandala::proc_mode_TAXI) {
-        m_mode::publish((uint32_t) mandala::proc_mode_LANDING);
-    }
-
     //save data to mandala
     m_eng_temp::publish((uint32_t) esc_data.temp);
     m_eng_volt::publish((float) esc_data.voltage);
@@ -69,6 +66,16 @@ EXPORT void on_main()
     //printf("current:%.2f", esc_data.current);
     //printf("consumption:%u", esc_data.consumption);
     //printf("rpm:%u", esc_data.rpm);
+}
+
+EXPORT void on_shot()
+{
+    uint32_t shot = (uint32_t) m_cam_shot::value();
+    if (shot == mandala::cam_shot_single && m_camShotOld == mandala::cam_shot_off) {
+        commands_sent++;
+        M_COMMANDS_SENT::publish((uint32_t) commands_sent);
+    }
+    m_camShotOld = shot;
 }
 
 uint8_t update_crc8(uint8_t data, uint8_t crc)
